@@ -22,17 +22,43 @@ jobs:
       - name: Get dependencies
         run: flutter pub get
 
+      - name: Check Android structure
+        run: |
+          echo "=== Android Project Structure ==="
+          ls -la android/
+          ls -la android/app/
+          echo "=== Resources ==="
+          ls -la android/app/src/main/res/ 2>&1 || echo "res/ missing"
+          ls -la android/app/src/main/res/mipmap-*/ 2>&1 || echo "mipmap folders missing"
+
       - name: Build APK
-        run: flutter build apk --release
+        run: |
+          flutter doctor -v
+          flutter build apk --release --verbose 2>&1 | tee build.log || exit 1
 
       - name: Upload APK
+        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: app-release-apk
           path: build/app/outputs/flutter-apk/app-release.apk
           retention-days: 30
 
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: build.log
+          retention-days: 7
+
       - name: Create Summary
         run: |
-          echo "## ✅ Build erfolgreich!" >> $GITHUB_STEP_SUMMARY
-          echo "**Download:** Artifacts unten im Workflow" >> $GITHUB_STEP_SUMMARY
+          echo "## Build Status" >> $GITHUB_STEP_SUMMARY
+          if [ -f build/app/outputs/flutter-apk/app-release.apk ]; then
+            echo "### ✅ Success!" >> $GITHUB_STEP_SUMMARY
+            echo "**APK Size:** $(du -h build/app/outputs/flutter-apk/app-release.apk | cut -f1)" >> $GITHUB_STEP_SUMMARY
+          else
+            echo "### ❌ Failed" >> $GITHUB_STEP_SUMMARY
+            echo "Check build-log artifact for details" >> $GITHUB_STEP_SUMMARY
+          fi
